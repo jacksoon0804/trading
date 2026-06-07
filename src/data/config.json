@@ -1,0 +1,56 @@
+{
+  "performance": {
+    "monthlyRange": "18-36%",
+    "monthlyLabel": "Past 18 months average per month",
+    "yearlyRange": "216-432%",
+    "yearlyLabel": "Base level outcome per year",
+    "period": "18 months"
+  },
+  "pricing": {
+    "monthly": {
+      "price": 500,
+      "label": "Monthly",
+      "period": "/month",
+      "features": [
+        "Real-time AI buy/sell/short signals",
+        "5-minute chart analysis",
+        "Crypto & stock coverage",
+        "Day & swing trade modes",
+        "Priority signal alerts",
+        "Member dashboard access"
+      ]
+    },
+    "yearly": {
+      "price": 3000,
+      "label": "Yearly",
+      "period": "/year",
+      "savings": "Save $3,000",
+      "features": [
+        "Everything in Monthly",
+        "Best value — 50% savings",
+        "Extended signal history",
+        "Priority AI confidence data",
+        "VIP member badge",
+        "Early access to new features"
+      ]
+    }
+  },
+  "socialProof": {
+    "onlineUsersMin": 600,
+    "onlineUsersMax": 700,
+    "totalMembers": 3247,
+    "totalReviews": 3124,
+    "averageRating": 4.9
+  },
+  "testimonials": [
+    { "user": "Marcus T.", "message": "Caught the BTC breakout at 5m — +12% in 2 hours. Signals are insanely fast.", "time": "2 min ago" },
+    { "user": "Sarah K.", "message": "Switched from my old signal group. AI Tradeify reaction time is on another level.", "time": "5 min ago" },
+    { "user": "James R.", "message": "The short signal on NVDA saved my portfolio yesterday. Worth every penny.", "time": "8 min ago" },
+    { "user": "Elena V.", "message": "Day trade mode + 5m charts = my new daily routine. Loving it.", "time": "12 min ago" },
+    { "user": "David M.", "message": "Yearly plan paid for itself in the first week. No regrets.", "time": "15 min ago" },
+    { "user": "Priya S.", "message": "AI confidence meter helps me size positions better. Game changer.", "time": "18 min ago" },
+    { "user": "Alex W.", "message": "ETH sell signal hit take-profit perfectly. This is the real deal.", "time": "22 min ago" },
+    { "user": "Chris L.", "message": "Finally a signals platform that doesn't look like a scam. Professional AF.", "time": "25 min ago" }
+  ],
+  "disclaimer": "Trading involves substantial risk of loss and is not suitable for every investor. Past performance is not indicative of future results. AI Tradeify provides informational signals only — not financial advice. You are solely responsible for your trading decisions."
+}

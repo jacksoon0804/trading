@@ -1,0 +1,102 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --neon: #00ff9d;
+    --neon-glow: rgba(0, 255, 157, 0.4);
+    --cyber-black: #0a0a0f;
+    --cyber-dark: #111118;
+    --cyber-card: #16161f;
+    --cyber-border: #1e1e2e;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-cyber-black text-white antialiased;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(0, 255, 157, 0.06), transparent),
+      linear-gradient(rgba(0, 255, 157, 0.02) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 255, 157, 0.02) 1px, transparent 1px);
+    background-size: 100% 100%, 50px 50px, 50px 50px;
+  }
+
+  ::selection {
+    background: rgba(0, 255, 157, 0.3);
+    color: white;
+  }
+}
+
+@layer components {
+  .glass-card {
+    @apply rounded-2xl border border-cyber-border/60 bg-cyber-card/80 backdrop-blur-xl;
+  }
+
+  .neon-text {
+    @apply text-neon;
+    text-shadow: 0 0 20px rgba(0, 255, 157, 0.5);
+  }
+
+  .neon-border {
+    @apply border border-neon/30;
+    box-shadow: 0 0 15px rgba(0, 255, 157, 0.1), inset 0 0 15px rgba(0, 255, 157, 0.03);
+  }
+
+  .btn-primary {
+    @apply relative inline-flex items-center justify-center gap-2 rounded-xl bg-neon px-6 py-3 font-semibold text-cyber-black transition-all duration-300;
+    box-shadow: 0 0 20px rgba(0, 255, 157, 0.3);
+  }
+
+  .btn-primary:hover {
+    @apply bg-neon-dim scale-[1.02];
+    box-shadow: 0 0 30px rgba(0, 255, 157, 0.5);
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-neon/40 bg-transparent px-6 py-3 font-semibold text-neon transition-all duration-300 hover:border-neon hover:bg-neon/10;
+  }
+
+  .input-field {
+    @apply w-full rounded-xl border border-cyber-border bg-cyber-dark/80 px-4 py-3 text-white placeholder-cyber-silver/50 outline-none transition-all focus:border-neon/50 focus:ring-2 focus:ring-neon/20;
+  }
+
+  .stat-card {
+    @apply glass-card p-6 transition-all duration-300 hover:border-neon/30 hover:shadow-neon-sm;
+  }
+
+  .signal-buy {
+    @apply bg-emerald-500/20 text-emerald-400 border-emerald-500/40;
+  }
+
+  .signal-sell {
+    @apply bg-red-500/20 text-red-400 border-red-500/40;
+  }
+
+  .signal-short {
+    @apply bg-orange-500/20 text-orange-400 border-orange-500/40;
+  }
+}
+
+@layer utilities {
+  .text-gradient {
+    @apply bg-gradient-to-r from-white via-neon to-white bg-clip-text text-transparent;
+  }
+
+  .animate-scroll {
+    animation: scroll 30s linear infinite;
+  }
+}
+
+@keyframes scroll {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(-50%); }
+}
+
+/* TradingView widget container */
+.tradingview-widget-container {
+  @apply w-full rounded-xl overflow-hidden border border-cyber-border;
+}
