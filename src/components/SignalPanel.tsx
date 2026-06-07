@@ -33,15 +33,20 @@ export default function SignalPanel({
     setTimeout(() => setAnimating(false), 600);
   };
 
+  const formatPrice = (price: number) =>
+    price.toLocaleString(undefined, {
+      maximumFractionDigits: price >= 1000 ? 2 : 6,
+    });
+
   return (
-    <div className="glass-card p-6">
-      <div className="flex items-center justify-between mb-6">
-        <h3 className="font-display text-sm font-bold uppercase tracking-wider text-white">
+    <div className="glass-card min-w-0 p-4 sm:p-5 lg:p-6">
+      <div className="mb-5 flex flex-col gap-3 min-[380px]:flex-row min-[380px]:items-center min-[380px]:justify-between">
+        <h3 className="font-display text-sm font-bold uppercase tracking-wider text-white sm:text-[13px]">
           AI Signal Panel
         </h3>
         <button
           onClick={() => onToggleAi(!aiEnabled)}
-          className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+          className={`inline-flex w-fit shrink-0 items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
             aiEnabled
               ? "bg-neon/20 text-neon border border-neon/40"
               : "bg-cyber-border text-cyber-silver border border-cyber-border"
@@ -61,32 +66,44 @@ export default function SignalPanel({
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-neon border-t-transparent" />
         </div>
       ) : signal ? (
-        <div className={`rounded-xl border p-5 transition-all ${signalStyles[signal.type].class} ${animating ? "scale-95 opacity-50" : "scale-100"}`}>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
+        <div
+          className={`min-w-0 rounded-xl border p-4 transition-all sm:p-5 ${signalStyles[signal.type].class} ${
+            animating ? "scale-95 opacity-50" : "scale-100"
+          }`}
+        >
+          <div className="flex min-w-0 flex-col gap-2 min-[380px]:flex-row min-[380px]:items-center min-[380px]:justify-between">
+            <div className="flex min-w-0 items-center gap-2">
               {(() => {
                 const Icon = signalStyles[signal.type].icon;
-                return <Icon className="h-5 w-5" />;
+                return <Icon className="h-5 w-5 shrink-0" />;
               })()}
-              <span className="font-display text-xl font-bold">
+              <span className="font-display text-lg font-bold sm:text-xl">
                 {signalStyles[signal.type].label}
               </span>
             </div>
-            <span className="font-mono text-sm opacity-70">{signal.ticker}</span>
+            <span className="break-all font-mono text-xs opacity-70 sm:text-sm">
+              {signal.ticker}
+            </span>
           </div>
 
-          <div className="mt-4 grid grid-cols-3 gap-3">
-            <div className="rounded-lg bg-black/20 p-3 text-center">
+          <div className="mt-4 grid min-w-0 grid-cols-1 gap-3 min-[420px]:grid-cols-3 xl:grid-cols-1 2xl:grid-cols-3">
+            <div className="min-w-0 rounded-lg bg-black/20 p-3 text-center">
               <p className="text-xs opacity-60">Entry</p>
-              <p className="font-mono text-sm font-bold">${signal.price.toLocaleString()}</p>
+              <p className="break-words font-mono text-sm font-bold leading-tight">
+                ${formatPrice(signal.price)}
+              </p>
             </div>
-            <div className="rounded-lg bg-black/20 p-3 text-center">
+            <div className="min-w-0 rounded-lg bg-black/20 p-3 text-center">
               <p className="text-xs opacity-60">Stop Loss</p>
-              <p className="font-mono text-sm font-bold">${signal.stopLoss.toLocaleString()}</p>
+              <p className="break-words font-mono text-sm font-bold leading-tight">
+                ${formatPrice(signal.stopLoss)}
+              </p>
             </div>
-            <div className="rounded-lg bg-black/20 p-3 text-center">
+            <div className="min-w-0 rounded-lg bg-black/20 p-3 text-center">
               <p className="text-xs opacity-60">Take Profit</p>
-              <p className="font-mono text-sm font-bold">${signal.takeProfit.toLocaleString()}</p>
+              <p className="break-words font-mono text-sm font-bold leading-tight">
+                ${formatPrice(signal.takeProfit)}
+              </p>
             </div>
           </div>
         </div>

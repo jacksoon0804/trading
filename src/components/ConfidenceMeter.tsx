@@ -35,16 +35,16 @@ export default function ConfidenceMeter() {
   };
 
   return (
-    <div className="glass-card p-6">
-      <div className="flex items-center gap-2 mb-4">
-        <Brain className="h-5 w-5 text-neon" />
+    <div className="glass-card min-w-0 p-4 sm:p-6">
+      <div className="mb-4 flex items-center gap-2">
+        <Brain className="h-5 w-5 shrink-0 text-neon" />
         <h3 className="font-display text-sm font-bold uppercase tracking-wider">
           AI Confidence
         </h3>
       </div>
 
-      <div className="relative mx-auto h-36 w-36">
-        <svg className="h-full w-full -rotate-90" viewBox="0 0 120 120">
+      <div className="relative mx-auto h-32 w-32 sm:h-36 sm:w-36">
+        <svg className="h-full w-full -rotate-90 rounded-full" viewBox="0 0 120 120">
           <circle
             cx="60"
             cy="60"
@@ -80,10 +80,10 @@ export default function ConfidenceMeter() {
 
       <p className="mt-4 text-center text-xs text-cyber-silver">
         {confidence >= 85
-          ? "High confidence — strong signal"
+          ? "High confidence - strong signal"
           : confidence >= 70
-          ? "Moderate confidence — use caution"
-          : "Low confidence — wait for better setup"}
+          ? "Moderate confidence - use caution"
+          : "Low confidence - wait for better setup"}
       </p>
     </div>
   );

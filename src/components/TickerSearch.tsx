@@ -4,9 +4,9 @@ import { useState, useRef, useEffect } from "react";
 import { Search } from "lucide-react";
 
 const POPULAR_TICKERS = [
-  { symbol: "BINANCE:BTCUSDT", label: "BTC/USDT", type: "crypto" },
-  { symbol: "BINANCE:ETHUSDT", label: "ETH/USDT", type: "crypto" },
-  { symbol: "BINANCE:SOLUSDT", label: "SOL/USDT", type: "crypto" },
+  { symbol: "MEXC:BTCUSDT", label: "BTC/USDT", type: "crypto" },
+  { symbol: "MEXC:ETHUSDT", label: "ETH/USDT", type: "crypto" },
+  { symbol: "MEXC:SOLUSDT", label: "SOL/USDT", type: "crypto" },
   { symbol: "NASDAQ:NVDA", label: "NVDA", type: "stock" },
   { symbol: "NASDAQ:AAPL", label: "AAPL", type: "stock" },
   { symbol: "NASDAQ:TSLA", label: "TSLA", type: "stock" },
@@ -14,8 +14,8 @@ const POPULAR_TICKERS = [
   { symbol: "NASDAQ:MSFT", label: "MSFT", type: "stock" },
   { symbol: "NASDAQ:GOOGL", label: "GOOGL", type: "stock" },
   { symbol: "NASDAQ:COIN", label: "COIN", type: "stock" },
-  { symbol: "BINANCE:BNBUSDT", label: "BNB/USDT", type: "crypto" },
-  { symbol: "BINANCE:XRPUSDT", label: "XRP/USDT", type: "crypto" },
+  { symbol: "MEXC:BNBUSDT", label: "BNB/USDT", type: "crypto" },
+  { symbol: "MEXC:XRPUSDT", label: "XRP/USDT", type: "crypto" },
 ];
 
 interface TickerSearchProps {
@@ -57,7 +57,7 @@ export default function TickerSearch({ onSelect, currentTicker }: TickerSearchPr
     } else if (query.trim()) {
       const upper = query.toUpperCase();
       const symbol = upper.includes("USDT")
-        ? `BINANCE:${upper}`
+        ? `MEXC:${upper}`
         : `NASDAQ:${upper}`;
       handleSelect(symbol, upper);
     }

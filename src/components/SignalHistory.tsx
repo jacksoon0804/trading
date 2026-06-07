@@ -21,13 +21,13 @@ const typeColors: Record<Signal["type"], string> = {
 
 export default function SignalHistory({ signals }: SignalHistoryProps) {
   return (
-    <div className="glass-card p-6">
-      <h3 className="font-display text-sm font-bold uppercase tracking-wider text-white mb-4">
+    <div className="glass-card min-w-0 p-4 sm:p-6">
+      <h3 className="mb-4 font-display text-sm font-bold uppercase tracking-wider text-white">
         Recent Signals
       </h3>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+      <div className="-mx-1 overflow-x-auto px-1">
+        <table className="min-w-[560px] w-full text-sm">
           <thead>
             <tr className="border-b border-cyber-border text-left text-xs uppercase tracking-wider text-cyber-silver">
               <th className="pb-3 pr-4">Ticker</th>

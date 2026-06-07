@@ -1,74 +1,159 @@
 import type { Signal } from "@/types";
+import { getMarketCandles, getMarketQuote, normalizeMarketSymbol } from "@/lib/market-data";
 
-const TICKERS = [
-  "BTCUSDT", "ETHUSDT", "SOLUSDT", "NVDA", "AAPL", "TSLA",
-  "AMD", "MSFT", "GOOGL", "AMZN", "META", "COIN",
-];
+type TradeStyle = "day" | "swing";
 
-const SIGNAL_TYPES: Signal["type"][] = ["BUY", "SELL", "SHORT"];
-
-function randomBetween(min: number, max: number) {
-  return Math.random() * (max - min) + min;
+interface SignalOptions {
+  interval?: string;
+  tradeStyle?: TradeStyle;
 }
 
-function generatePrice(ticker: string): number {
-  if (ticker.includes("BTC")) return randomBetween(62000, 68000);
-  if (ticker.includes("ETH")) return randomBetween(3200, 3800);
-  if (ticker.includes("SOL")) return randomBetween(140, 180);
-  return randomBetween(100, 500);
+const HISTORY_TICKERS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "AAPL", "NVDA", "TSLA"];
+
+function roundPrice(value: number) {
+  if (value >= 1000) return Math.round(value * 100) / 100;
+  if (value >= 1) return Math.round(value * 10000) / 10000;
+  return Math.round(value * 100000000) / 100000000;
 }
 
-export function generateSignal(ticker: string): Signal {
-  const price = generatePrice(ticker);
-  const type = SIGNAL_TYPES[Math.floor(Math.random() * SIGNAL_TYPES.length)];
-  const slPct = randomBetween(0.015, 0.03);
-  const tpPct = randomBetween(0.03, 0.08);
+function getSignalType(price: number, closes: number[]): Signal["type"] {
+  if (closes.length < 4) return "BUY";
 
-  let stopLoss: number;
-  let takeProfit: number;
+  const recent = closes.slice(-4);
+  const first = recent[0];
+  const last = recent[recent.length - 1];
+  const movePct = first > 0 ? (last - first) / first : 0;
 
-  if (type === "BUY") {
-    stopLoss = price * (1 - slPct);
-    takeProfit = price * (1 + tpPct);
-  } else {
-    stopLoss = price * (1 + slPct);
-    takeProfit = price * (1 - tpPct);
-  }
+  if (movePct > 0.0025) return "BUY";
+  if (movePct < -0.0025) return price > 0 ? "SHORT" : "SELL";
+  return "SELL";
+}
+
+function getVolatilityPct(closes: number[], tradeStyle: TradeStyle) {
+  if (closes.length < 2) return tradeStyle === "day" ? 0.012 : 0.025;
+
+  const moves = closes.slice(1).map((close, index) => {
+    const previous = closes[index];
+    return previous > 0 ? Math.abs(close - previous) / previous : 0;
+  });
+  const averageMove = moves.reduce((sum, move) => sum + move, 0) / moves.length;
+  const base = tradeStyle === "day" ? 0.009 : 0.02;
+  const cap = tradeStyle === "day" ? 0.035 : 0.08;
+
+  return Math.min(Math.max(averageMove * 2.5, base), cap);
+}
+
+function getConfidence(closes: number[]) {
+  if (closes.length < 4) return 76;
+
+  const recent = closes.slice(-6);
+  const direction = recent[recent.length - 1] - recent[0];
+  const alignedMoves = recent.slice(1).filter((close, index) => {
+    const delta = close - recent[index];
+    return direction >= 0 ? delta >= 0 : delta <= 0;
+  }).length;
+
+  return Math.min(96, Math.max(68, Math.round(68 + alignedMoves * 5)));
+}
+
+function buildSignalFromPrice(
+  ticker: string,
+  price: number,
+  timestamp: string,
+  closes: number[],
+  tradeStyle: TradeStyle,
+  status: Signal["status"] = "active"
+): Signal {
+  const normalized = normalizeMarketSymbol(ticker);
+  const roundedPrice = roundPrice(price);
+  const type = getSignalType(roundedPrice, closes);
+  const volatilityPct = getVolatilityPct(closes, tradeStyle);
+  const stopMultiplier = type === "BUY" ? 1 - volatilityPct : 1 + volatilityPct;
+  const targetMultiplier =
+    type === "BUY" ? 1 + volatilityPct * 1.8 : 1 - volatilityPct * 1.8;
 
   return {
-    id: `sig_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    ticker,
+    id: `sig_${Date.now()}_${normalized.displaySymbol}`,
+    ticker: normalized.displaySymbol,
     type,
-    price: Math.round(price * 100) / 100,
-    stopLoss: Math.round(stopLoss * 100) / 100,
-    takeProfit: Math.round(takeProfit * 100) / 100,
-    confidence: Math.round(randomBetween(72, 97)),
-    timestamp: new Date().toISOString(),
-    status: "active",
+    price: roundedPrice,
+    stopLoss: roundPrice(roundedPrice * stopMultiplier),
+    takeProfit: roundPrice(roundedPrice * targetMultiplier),
+    confidence: getConfidence(closes),
+    timestamp,
+    status,
   };
 }
 
-export function generateSignalHistory(count = 12): Signal[] {
-  const signals: Signal[] = [];
-  const now = Date.now();
+export async function generateSignal(
+  ticker: string,
+  options: SignalOptions = {}
+): Promise<Signal> {
+  const tradeStyle = options.tradeStyle || "day";
+  const quote = await getMarketQuote(ticker);
+  const candles = await getMarketCandles(ticker, options.interval || "1", 20).catch(() => []);
+  const closes = candles
+    .map((candle) => candle.close)
+    .filter((close) => Number.isFinite(close) && close > 0);
 
-  for (let i = 0; i < count; i++) {
-    const ticker = TICKERS[Math.floor(Math.random() * TICKERS.length)];
-    const signal = generateSignal(ticker);
-    signal.timestamp = new Date(now - i * 3600000 * randomBetween(1, 4)).toISOString();
-    signal.status = i < 2 ? "active" : ["closed", "hit_tp", "hit_sl"][Math.floor(Math.random() * 3)] as Signal["status"];
-    signals.push(signal);
+  return {
+    ...buildSignalFromPrice(ticker, quote.price, quote.timestamp, closes, tradeStyle),
+    ticker: quote.symbol,
+  };
+}
+
+export async function generateSignalHistory(
+  count = 12,
+  ticker?: string,
+  options: SignalOptions = {}
+): Promise<Signal[]> {
+  const candidates = ticker ? [ticker] : HISTORY_TICKERS;
+  const signals: Signal[] = [];
+
+  for (const candidate of candidates) {
+    if (signals.length >= count) break;
+
+    try {
+      const tradeStyle = options.tradeStyle || "day";
+      const candles = await getMarketCandles(candidate, options.interval || "1", count).catch(
+        () => []
+      );
+
+      if (candles.length > 0) {
+        candles.slice(-count).forEach((candle, index, rows) => {
+          const closes = rows
+            .slice(0, index + 1)
+            .map((row) => row.close)
+            .filter((close) => Number.isFinite(close) && close > 0);
+          const signal = buildSignalFromPrice(
+            candidate,
+            candle.close,
+            new Date(candle.closeTime).toISOString(),
+            closes,
+            tradeStyle,
+            index >= rows.length - 2 ? "active" : "closed"
+          );
+          signal.id = `sig_${candle.closeTime}_${signal.ticker}`;
+          signals.unshift(signal);
+        });
+      } else {
+        const signal = await generateSignal(candidate, options);
+        signals.push(signal);
+      }
+    } catch {
+      /* Ignore unavailable symbols so one provider failure does not blank the panel. */
+    }
   }
 
-  return signals;
+  return signals.slice(0, count);
 }
 
 export function getLiveConfidence(): number {
-  return Math.round(75 + Math.sin(Date.now() / 10000) * 12 + Math.random() * 8);
+  return Math.round(75 + Math.sin(Date.now() / 10000) * 12);
 }
 
 export function getOnlineUsersCount(min: number, max: number): number {
   const base = (min + max) / 2;
   const variance = (max - min) / 2;
-  return Math.round(base + Math.sin(Date.now() / 30000) * variance * 0.6 + Math.random() * variance * 0.4);
+  return Math.round(base + Math.sin(Date.now() / 30000) * variance * 0.6);
 }

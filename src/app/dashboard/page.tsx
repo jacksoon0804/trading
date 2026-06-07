@@ -20,7 +20,7 @@ export default function DashboardPage() {
   const router = useRouter();
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [userName, setUserName] = useState("");
-  const [ticker, setTicker] = useState("BINANCE:BTCUSDT");
+  const [ticker, setTicker] = useState("MEXC:BTCUSDT");
   const [tickerLabel, setTickerLabel] = useState("BTC/USDT");
   const [interval, setInterval] = useState("5");
   const [tradeStyle, setTradeStyle] = useState<"day" | "swing">("day");
@@ -44,16 +44,29 @@ export default function DashboardPage() {
   }, [router]);
 
   useEffect(() => {
-    fetch("/api/signals/history")
+    if (!authenticated) return;
+
+    const params = new URLSearchParams({
+      ticker,
+      interval,
+      tradeStyle,
+    });
+
+    fetch(`/api/signals/history?${params}`)
       .then((res) => res.json())
       .then((data) => setSignalHistory(data.signals || []))
       .catch(() => {});
-  }, []);
+  }, [ticker, interval, tradeStyle, authenticated]);
 
   const fetchSignal = useCallback(async (symbol: string) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/signals/generate?ticker=${encodeURIComponent(symbol)}`);
+      const params = new URLSearchParams({
+        ticker: symbol,
+        interval,
+        tradeStyle,
+      });
+      const res = await fetch(`/api/signals/generate?${params}`);
       const data = await res.json();
       if (data.signal) {
         setCurrentSignal(data.signal);
@@ -64,7 +77,7 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [interval, tradeStyle]);
 
   useEffect(() => {
     if (authenticated && aiEnabled) {
@@ -111,21 +124,20 @@ export default function DashboardPage() {
           </div>
 
           {/* Search + Intervals */}
-          <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex-1 max-w-xl">
+          <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+            <div className="w-full xl:max-w-xl">
               <TickerSearch onSelect={handleTickerSelect} currentTicker={ticker} />
             </div>
             <IntervalSelector interval={interval} onChange={setInterval} />
           </div>
 
           {/* Main grid */}
-          <div className="grid gap-6 lg:grid-cols-3">
-            <div className="lg:col-span-2 space-y-6">
+          <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
+            <section className="order-2 min-w-0 xl:col-start-1 xl:row-start-1 xl:order-none">
               <TradingViewChart symbol={ticker} interval={interval} />
-              <SignalHistory signals={signalHistory} />
-            </div>
+            </section>
 
-            <div className="space-y-6">
+            <aside className="order-1 min-w-0 space-y-6 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:order-none">
               <SignalPanel
                 signal={currentSignal}
                 aiEnabled={aiEnabled}
@@ -134,17 +146,21 @@ export default function DashboardPage() {
                 loading={loading}
               />
               <ConfidenceMeter />
-            </div>
-          </div>
+            </aside>
 
-          {/* Disclaimer */}
-          <div className="mt-8 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
-            <p className="text-xs text-amber-200/70">
-              <strong className="text-amber-300">Risk Disclaimer:</strong> Trading involves
-              substantial risk of loss and is not suitable for every investor. Past performance
-              is not indicative of future results. AI Tradeify signals are informational only
-              and do not constitute financial advice.
-            </p>
+            <section className="order-3 min-w-0 xl:col-start-1 xl:row-start-2 xl:order-none">
+              <SignalHistory signals={signalHistory} />
+            </section>
+
+            {/* Disclaimer */}
+            {/* <div className="col-span-full min-w-0 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
+              <p className="max-w-full break-words text-xs leading-relaxed text-amber-200/70">
+                <strong className="text-amber-300">Risk Disclaimer:</strong> Trading involves
+                substantial risk of loss and is not suitable for every investor. Past performance
+                is not indicative of future results. AI Tradeify signals are informational only
+                and do not constitute financial advice.
+              </p>
+            </div> */}
           </div>
         </div>
       </main>

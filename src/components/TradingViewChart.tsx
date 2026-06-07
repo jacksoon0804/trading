@@ -53,7 +53,7 @@ export default function TradingViewChart({
   return (
     <div
       ref={containerRef}
-      className="tradingview-widget-container h-[400px] w-full sm:h-[500px] lg:h-[550px]"
+      className="tradingview-widget-container h-[520px] min-h-[65vh] w-full sm:h-[620px] lg:h-[680px] xl:h-[720px]"
     />
   );
 }

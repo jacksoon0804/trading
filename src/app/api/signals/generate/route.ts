@@ -8,10 +8,24 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const ticker = req.nextUrl.searchParams.get("ticker") || "BINANCE:BTCUSDT";
-  const cleanTicker = ticker.replace("BINANCE:", "").replace("NASDAQ:", "");
+  const ticker = req.nextUrl.searchParams.get("ticker") || "MEXC:BTCUSDT";
+  const interval = req.nextUrl.searchParams.get("interval") || "1";
+  const tradeStyle =
+    req.nextUrl.searchParams.get("tradeStyle") === "swing" ? "swing" : "day";
 
-  const signal = generateSignal(cleanTicker);
+  try {
+    const signal = await generateSignal(ticker, { interval, tradeStyle });
 
-  return NextResponse.json({ signal });
+    return NextResponse.json({ signal });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Unable to fetch live market signal",
+      },
+      { status: 502 }
+    );
+  }
 }
