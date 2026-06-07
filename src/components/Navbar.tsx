@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import LogoutButton from "./LogoutButton";
 
 interface NavbarProps {
@@ -12,11 +12,48 @@ interface NavbarProps {
   userName?: string;
 }
 
-export default function Navbar({ isLoggedIn = false, userName }: NavbarProps) {
+export default function Navbar({ isLoggedIn, userName }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sessionUserName, setSessionUserName] = useState(userName || "");
+  const [sessionChecked, setSessionChecked] = useState(isLoggedIn !== undefined);
+  const [sessionLoggedIn, setSessionLoggedIn] = useState(Boolean(isLoggedIn));
   const pathname = usePathname();
+  const loggedIn = isLoggedIn ?? sessionLoggedIn;
+  const displayName = userName || sessionUserName;
+  const onDashboard = pathname === "/dashboard";
 
-  const links = isLoggedIn
+  useEffect(() => {
+    if (isLoggedIn !== undefined) {
+      setSessionLoggedIn(isLoggedIn);
+      setSessionUserName(userName || "");
+      setSessionChecked(true);
+      return;
+    }
+
+    let mounted = true;
+
+    fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((data) => {
+        if (!mounted) return;
+
+        setSessionLoggedIn(Boolean(data.user));
+        setSessionUserName(data.user?.name || "");
+        setSessionChecked(true);
+      })
+      .catch(() => {
+        if (!mounted) return;
+
+        setSessionLoggedIn(false);
+        setSessionChecked(true);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [isLoggedIn, userName]);
+
+  const links = loggedIn
     ? [{ href: "/dashboard", label: "Dashboard" }]
     : [
         { href: "/#features", label: "Features" },
@@ -55,12 +92,18 @@ export default function Navbar({ isLoggedIn = false, userName }: NavbarProps) {
         </div>
 
         <div className="hidden items-center gap-3 md:flex">
-          {isLoggedIn ? (
+          {!sessionChecked ? null : loggedIn ? (
             <>
               <span className="text-sm text-cyber-silver">
-                Welcome, <span className="text-neon">{userName}</span>
+                Welcome, <span className="text-neon">{displayName}</span>
               </span>
-              <LogoutButton />
+              {onDashboard ? (
+                <LogoutButton />
+              ) : (
+                <Link href="/dashboard" className="btn-primary px-4 py-2 text-sm">
+                  Dashboard
+                </Link>
+              )}
             </>
           ) : (
             <>
@@ -96,8 +139,18 @@ export default function Navbar({ isLoggedIn = false, userName }: NavbarProps) {
             </Link>
           ))}
           <div className="mt-4 flex flex-col gap-2">
-            {isLoggedIn ? (
-              <LogoutButton />
+            {!sessionChecked ? null : loggedIn ? (
+              onDashboard ? (
+                <LogoutButton />
+              ) : (
+                <Link
+                  href="/dashboard"
+                  className="btn-primary w-full text-center text-sm"
+                  onClick={() => setMobileOpen(false)}
+                >
+                  Dashboard
+                </Link>
+              )
             ) : (
               <>
                 <Link href="/login" className="btn-secondary w-full text-center text-sm">
