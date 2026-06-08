@@ -11,6 +11,7 @@ import ConfidenceMeter from "@/components/ConfidenceMeter";
 import TradeStyleToggle from "@/components/TradeStyleToggle";
 import IntervalSelector from "@/components/IntervalSelector";
 import LiveUsersCounter from "@/components/LiveUsersCounter";
+import TrendingMarkets from "@/components/TrendingMarkets";
 import type { Signal } from "@/types";
 import { getSocialProof } from "@/lib/config";
 
@@ -135,6 +136,13 @@ export default function DashboardPage() {
               <TickerSearch onSelect={handleTickerSelect} currentTicker={ticker} />
             </div>
             <IntervalSelector interval={interval} onChange={setInterval} />
+          </div>
+
+          <div className="mb-6">
+            <TrendingMarkets
+              onSelect={handleTickerSelect}
+              currentTicker={ticker}
+            />
           </div>
 
           {/* Main grid */}

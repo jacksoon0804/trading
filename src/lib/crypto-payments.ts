@@ -54,14 +54,52 @@ function normalizePrivateKey(value: string) {
   return value.replace(/\\n/g, "\n");
 }
 
+function parseCoinbaseBusinessKeyJson() {
+  const value =
+    process.env.COINBASE_BUSINESS_API_KEY_JSON ||
+    (process.env.COINBASE_BUSINESS_API_KEY_SECRET?.trim().startsWith("{")
+      ? process.env.COINBASE_BUSINESS_API_KEY_SECRET
+      : "");
+
+  if (!value) return null;
+
+  try {
+    return JSON.parse(normalizePrivateKey(value)) as {
+      name?: string;
+      privateKey?: string;
+      private_key?: string;
+    };
+  } catch {
+    return null;
+  }
+}
+
+function normalizeCoinbaseResourcePart(value: string | undefined, prefix: string) {
+  if (!value) return undefined;
+
+  const normalized = value.trim().replace(/^\/+|\/+$/g, "");
+  if (!normalized) return undefined;
+  if (normalized.startsWith(`${prefix}/`)) return normalized.slice(prefix.length + 1);
+  return normalized;
+}
+
 function getBusinessApiKeyName() {
-  const explicitName = process.env.COINBASE_BUSINESS_API_KEY_NAME;
+  const keyJson = parseCoinbaseBusinessKeyJson();
+  const explicitName = process.env.COINBASE_BUSINESS_API_KEY_NAME || keyJson?.name;
   if (explicitName?.startsWith("organizations/") && explicitName.includes("/apiKeys/")) {
     return explicitName;
   }
 
-  const organizationId = process.env.COINBASE_BUSINESS_ORGANIZATION_ID;
-  const keyId = process.env.COINBASE_BUSINESS_API_KEY_ID;
+  const organizationId = normalizeCoinbaseResourcePart(
+    process.env.COINBASE_BUSINESS_ORGANIZATION_ID ||
+      (explicitName?.startsWith("organizations/") ? explicitName : undefined),
+    "organizations"
+  );
+  const keyId = normalizeCoinbaseResourcePart(
+    process.env.COINBASE_BUSINESS_API_KEY_ID ||
+      (explicitName?.startsWith("apiKeys/") ? explicitName : undefined),
+    "apiKeys"
+  );
 
   if (organizationId && keyId) {
     return `organizations/${organizationId}/apiKeys/${keyId}`;
@@ -71,7 +109,13 @@ function getBusinessApiKeyName() {
 }
 
 function getBusinessApiKeySecret() {
-  return process.env.COINBASE_BUSINESS_API_KEY_SECRET;
+  const keyJson = parseCoinbaseBusinessKeyJson();
+  return (
+    keyJson?.privateKey ||
+    keyJson?.private_key ||
+    process.env.COINBASE_BUSINESS_PRIVATE_KEY ||
+    process.env.COINBASE_BUSINESS_API_KEY_SECRET
+  );
 }
 
 export function getCoinbaseBusinessConfigError() {
@@ -79,15 +123,15 @@ export function getCoinbaseBusinessConfigError() {
   const keySecret = getBusinessApiKeySecret();
 
   if (!keyName?.startsWith("organizations/") || !keyName.includes("/apiKeys/")) {
-    return "Set COINBASE_BUSINESS_ORGANIZATION_ID and COINBASE_BUSINESS_API_KEY_ID, or set COINBASE_BUSINESS_API_KEY_NAME to organizations/{org_id}/apiKeys/{key_id}.";
+    return "Set COINBASE_BUSINESS_API_KEY_NAME to organizations/{org_id}/apiKeys/{key_id}, or set COINBASE_BUSINESS_ORGANIZATION_ID plus COINBASE_BUSINESS_API_KEY_ID.";
   }
 
   if (!keySecret) {
-    return "COINBASE_BUSINESS_API_KEY_SECRET is missing.";
+    return "Coinbase private key is missing. Set COINBASE_BUSINESS_API_KEY_SECRET, COINBASE_BUSINESS_PRIVATE_KEY, or COINBASE_BUSINESS_API_KEY_JSON.";
   }
 
   if (!normalizePrivateKey(keySecret).includes("BEGIN") && !/^[A-Za-z0-9+/=]+$/.test(keySecret)) {
-    return "COINBASE_BUSINESS_API_KEY_SECRET must be the privateKey from Coinbase's API key JSON.";
+    return "Coinbase private key must be the full privateKey from Coinbase's API key JSON.";
   }
 
   return null;
@@ -160,7 +204,6 @@ async function createBusinessJwt(method: string, path: string) {
   return new SignJWT({
     sub: keyName,
     iss: "cdp",
-    aud: ["cdp_service"],
     nbf: now,
     exp: now + 120,
     uri,
