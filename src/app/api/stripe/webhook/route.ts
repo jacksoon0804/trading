@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getStripe } from "@/lib/stripe";
 import { updateUser } from "@/lib/db";
+import type { SubscriptionPlan } from "@/types";
 
 export async function POST(req: NextRequest) {
   const stripe = getStripe();
@@ -25,13 +26,44 @@ export async function POST(req: NextRequest) {
     if (event.type === "checkout.session.completed") {
       const session = event.data.object;
       const userId = session.metadata?.userId;
-      const plan = session.metadata?.plan as "monthly" | "yearly";
+      const plan = session.metadata?.plan as Exclude<SubscriptionPlan, null>;
 
       if (userId && plan) {
         updateUser(userId, {
           subscription: plan,
           subscriptionStatus: "active",
           stripeCustomerId: session.customer as string,
+        });
+      }
+    }
+
+    if (
+      event.type === "customer.subscription.deleted" ||
+      event.type === "customer.subscription.paused"
+    ) {
+      const subscription = event.data.object;
+      const userId = subscription.metadata?.userId;
+
+      if (userId) {
+        updateUser(userId, {
+          subscriptionStatus: "cancelled",
+        });
+      }
+    }
+
+    if (
+      event.type === "invoice.payment_failed" ||
+      event.type === "customer.subscription.updated"
+    ) {
+      const object = event.data.object as {
+        metadata?: { userId?: string };
+        status?: string;
+      };
+      const userId = object.metadata?.userId;
+
+      if (userId && object.status) {
+        updateUser(userId, {
+          subscriptionStatus: object.status === "active" ? "active" : "inactive",
         });
       }
     }

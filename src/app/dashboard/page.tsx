@@ -37,6 +37,12 @@ export default function DashboardPage() {
           router.push("/login");
           return;
         }
+
+        if (data.user.subscriptionStatus !== "active" || !data.user.subscription) {
+          router.push("/register?payment=required");
+          return;
+        }
+
         setAuthenticated(true);
         setUserName(data.user.name);
       })

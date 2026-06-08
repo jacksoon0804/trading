@@ -4,7 +4,7 @@ import { useState, Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { UserPlus, AlertCircle, CreditCard, Bitcoin } from "lucide-react";
+import { UserPlus, AlertCircle, CreditCard } from "lucide-react";
 
 function RegisterForm() {
   const router = useRouter();
@@ -15,7 +15,6 @@ function RegisterForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [plan, setPlan] = useState<"monthly" | "yearly">(defaultPlan || "yearly");
-  const [paymentMethod, setPaymentMethod] = useState<"stripe" | "crypto">("stripe");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -28,7 +27,7 @@ function RegisterForm() {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password, plan, paymentMethod }),
+        body: JSON.stringify({ name, email, password, plan }),
       });
 
       const data = await res.json();
@@ -147,56 +146,20 @@ function RegisterForm() {
             </div>
           </div>
 
-          <div>
-            <label className="mb-2 block text-sm text-cyber-silver">Payment Method</label>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setPaymentMethod("stripe")}
-                className={`flex items-center gap-2 rounded-xl border p-3 text-sm transition-all ${
-                  paymentMethod === "stripe"
-                    ? "border-neon bg-neon/10 text-neon"
-                    : "border-cyber-border text-cyber-silver hover:border-neon/30"
-                }`}
-              >
-                <CreditCard className="h-4 w-4" />
-                Card / Apple Pay
-              </button>
-              <button
-                type="button"
-                onClick={() => setPaymentMethod("crypto")}
-                className={`flex items-center gap-2 rounded-xl border p-3 text-sm transition-all ${
-                  paymentMethod === "crypto"
-                    ? "border-neon bg-neon/10 text-neon"
-                    : "border-cyber-border text-cyber-silver hover:border-neon/30"
-                }`}
-              >
-                <Bitcoin className="h-4 w-4" />
-                Cryptocurrency
-              </button>
+          <div className="rounded-xl border border-neon/30 bg-neon/5 p-4">
+            <div className="flex items-center gap-3">
+              <CreditCard className="h-5 w-5 shrink-0 text-neon" />
+              <div>
+                <p className="font-semibold text-white">Stripe card checkout</p>
+                <p className="text-sm text-cyber-silver">
+                  Pay securely with a credit or debit card.
+                </p>
+              </div>
             </div>
           </div>
 
-          {paymentMethod === "crypto" && (
-            <div className="rounded-xl border border-cyber-border bg-cyber-dark p-4 text-center">
-              <p className="text-sm text-cyber-silver mb-3">
-                Crypto payment via QR code (Coinbase Commerce)
-              </p>
-              <div className="mx-auto h-32 w-32 rounded-lg bg-cyber-border/50 flex items-center justify-center">
-                <Bitcoin className="h-12 w-12 text-neon/50" />
-              </div>
-              <p className="mt-2 text-xs text-cyber-silver/60">
-                QR code will be generated after account creation
-              </p>
-            </div>
-          )}
-
           <button type="submit" className="btn-primary w-full" disabled={loading}>
-            {loading
-              ? "Processing..."
-              : paymentMethod === "stripe"
-              ? "Continue to Payment"
-              : "Create Account"}
+            {loading ? "Processing..." : "Continue to Card Payment"}
           </button>
         </form>
 
