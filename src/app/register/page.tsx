@@ -45,6 +45,8 @@ const CARD_BRANDS: Array<{ value: CardBrand; label: string; mark: string }> = [
   { value: "mastercard", label: "Mastercard", mark: "MC" },
 ];
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -125,6 +127,34 @@ function RegisterForm() {
 
     if (submittingRef.current) return;
 
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+
+    if (trimmedName.length < 2 || trimmedName.length > 80) {
+      setError("Full name must be between 2 and 80 characters.");
+      return;
+    }
+
+    if (!EMAIL_PATTERN.test(trimmedEmail) || trimmedEmail.length > 254) {
+      setError("Enter a valid email address.");
+      return;
+    }
+
+    if (password.length < 8 || password.length > 128) {
+      setError("Password must be between 8 and 128 characters.");
+      return;
+    }
+
+    if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      setError("Password must include at least one letter and one number.");
+      return;
+    }
+
+    if (paymentMethod === "card" && !cardBrand) {
+      setError("Select Visa or Mastercard before paying by card.");
+      return;
+    }
+
     submittingRef.current = true;
     setError("");
     setLoading(true);
@@ -138,7 +168,14 @@ function RegisterForm() {
       const registerRes = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password, plan, paymentMethod, cardBrand }),
+        body: JSON.stringify({
+          name: trimmedName,
+          email: trimmedEmail,
+          password,
+          plan,
+          paymentMethod,
+          cardBrand,
+        }),
       });
 
       const registerData = await registerRes.json();
@@ -162,7 +199,7 @@ function RegisterForm() {
         await stripeRef.current!.confirmCardPayment(registerData.clientSecret, {
           payment_method: {
             card: cardElementRef.current!,
-            billing_details: { name, email },
+            billing_details: { name: trimmedName, email: trimmedEmail },
           },
         });
 
@@ -273,6 +310,9 @@ function RegisterForm() {
               onChange={(e) => setName(e.target.value)}
               className="input-field"
               placeholder="John Doe"
+              minLength={2}
+              maxLength={80}
+              autoComplete="name"
               required
             />
           </div>
@@ -284,6 +324,7 @@ function RegisterForm() {
               onChange={(e) => setEmail(e.target.value)}
               className="input-field"
               placeholder="you@example.com"
+              autoComplete="email"
               required
             />
           </div>
@@ -296,6 +337,8 @@ function RegisterForm() {
               className="input-field"
               placeholder="Min. 8 characters"
               minLength={8}
+              maxLength={128}
+              autoComplete="new-password"
               required
             />
           </div>

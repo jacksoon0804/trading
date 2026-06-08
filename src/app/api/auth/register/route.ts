@@ -14,41 +14,102 @@ import {
 } from "@/lib/crypto-payments";
 import { updateUser } from "@/lib/db";
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type ValidatedRegistrationInput = {
+  name: string;
+  email: string;
+  password: string;
+  plan: "monthly" | "yearly";
+  paymentMethod: "card" | "crypto";
+  cardBrand: "visa" | "mastercard" | null;
+};
+
+function validateRegistrationInput(input: {
+  name: unknown;
+  email: unknown;
+  password: unknown;
+  plan: unknown;
+  paymentMethod: unknown;
+  cardBrand: unknown;
+}): { error: string } | ValidatedRegistrationInput {
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  const password = typeof input.password === "string" ? input.password : "";
+  const plan = input.plan === "monthly" || input.plan === "yearly" ? input.plan : null;
+  const paymentMethod =
+    input.paymentMethod === "card" || input.paymentMethod === "crypto"
+      ? input.paymentMethod
+      : null;
+  const cardBrand =
+    input.cardBrand === "visa" || input.cardBrand === "mastercard"
+      ? input.cardBrand
+      : null;
+
+  if (!name || !email || !password) {
+    return { error: "All fields are required." };
+  }
+
+  if (name.length < 2 || name.length > 80) {
+    return { error: "Full name must be between 2 and 80 characters." };
+  }
+
+  if (!EMAIL_PATTERN.test(email) || email.length > 254) {
+    return { error: "Enter a valid email address." };
+  }
+
+  if (password.length < 8 || password.length > 128) {
+    return { error: "Password must be between 8 and 128 characters." };
+  }
+
+  if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+    return { error: "Password must include at least one letter and one number." };
+  }
+
+  if (!plan) {
+    return { error: "Select a valid subscription plan." };
+  }
+
+  if (!paymentMethod) {
+    return { error: "Select a valid payment method." };
+  }
+
+  if (paymentMethod === "card" && !cardBrand) {
+    return { error: "Select Visa or Mastercard before paying by card." };
+  }
+
+  return { name, email, password, plan, paymentMethod, cardBrand };
+}
+
 export async function POST(req: NextRequest) {
   try {
+    const body = await req.json();
+    const validation = validateRegistrationInput({
+      name: body.name,
+      email: body.email,
+      password: body.password,
+      plan: body.plan,
+      paymentMethod: body.paymentMethod ?? "card",
+      cardBrand: body.cardBrand,
+    });
+
+    if ("error" in validation) {
+      return NextResponse.json({ error: validation.error }, { status: 400 });
+    }
+
     const {
       name,
       email,
       password,
       plan,
-      paymentMethod = "card",
+      paymentMethod,
       cardBrand,
-    } = await req.json();
+    } = validation;
 
-    if (!name || !email || !password) {
-      return NextResponse.json({ error: "All fields are required" }, { status: 400 });
-    }
-
-    if (password.length < 8) {
-      return NextResponse.json(
-        { error: "Password must be at least 8 characters" },
-        { status: 400 }
-      );
-    }
-
-    const selectedPlan = plan === "monthly" ? "monthly" : "yearly";
-
-    if (paymentMethod !== "card" && paymentMethod !== "crypto") {
-      return NextResponse.json({ error: "Invalid payment method" }, { status: 400 });
-    }
-
-    const selectedCardBrand =
-      cardBrand === "visa" || cardBrand === "mastercard" ? cardBrand : undefined;
-
-    if (paymentMethod === "card" && !hasStripeCheckoutConfig(selectedPlan)) {
-      const priceId = getStripePriceId(selectedPlan);
+    if (paymentMethod === "card" && !hasStripeCheckoutConfig(plan)) {
+      const priceId = getStripePriceId(plan);
       const priceVar =
-        selectedPlan === "monthly" ? "STRIPE_PRICE_MONTHLY" : "STRIPE_PRICE_YEARLY";
+        plan === "monthly" ? "STRIPE_PRICE_MONTHLY" : "STRIPE_PRICE_YEARLY";
       const reason = !isStripePriceId(priceId)
         ? `${priceVar} must be a Stripe Price ID that starts with price_, not a dollar amount.`
         : "Stripe keys are missing.";
@@ -70,13 +131,22 @@ export async function POST(req: NextRequest) {
 
     const existingUser = getUserByEmail(email);
     if (existingUser?.subscriptionStatus === "active") {
-      return NextResponse.json({ error: "Email already registered" }, { status: 409 });
+      return NextResponse.json(
+        { error: "This email already has an active subscription. Please sign in." },
+        { status: 409 }
+      );
     }
 
     if (existingUser) {
       const validPassword = await bcrypt.compare(password, existingUser.passwordHash);
       if (!validPassword) {
-        return NextResponse.json({ error: "Email already registered" }, { status: 409 });
+        return NextResponse.json(
+          {
+            error:
+              "This email is already registered. Sign in or use the original password to retry payment.",
+          },
+          { status: 409 }
+        );
       }
     }
 
@@ -99,7 +169,7 @@ export async function POST(req: NextRequest) {
       let charge: Awaited<ReturnType<typeof createCoinbaseCharge>>;
 
       try {
-        charge = await createCoinbaseCharge(selectedPlan, user.id, email);
+        charge = await createCoinbaseCharge(plan, user.id, email);
       } catch (error) {
         console.error("Coinbase crypto charge error", error);
         const message =
@@ -120,7 +190,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      updateUser(user.id, { cryptoChargeId: charge.chargeId });
+      updateUser(user.id, { name, cryptoChargeId: charge.chargeId });
 
       return NextResponse.json({
         paymentMethod: "crypto",
@@ -133,10 +203,10 @@ export async function POST(req: NextRequest) {
     }
 
     const payment = await createSubscriptionPayment(
-      selectedPlan,
+      plan,
       user.id,
       email,
-      selectedCardBrand
+      cardBrand || undefined
     );
     if (!payment?.clientSecret) {
       return NextResponse.json(
