@@ -7,10 +7,16 @@ import {
   hasStripeCheckoutConfig,
   isStripePriceId,
 } from "@/lib/stripe";
+import {
+  createCoinbaseCharge,
+  getCoinbaseBusinessConfigError,
+  hasCryptoPaymentConfig,
+} from "@/lib/crypto-payments";
+import { updateUser } from "@/lib/db";
 
 export async function POST(req: NextRequest) {
   try {
-    const { name, email, password, plan } = await req.json();
+    const { name, email, password, plan, paymentMethod = "card" } = await req.json();
 
     if (!name || !email || !password) {
       return NextResponse.json({ error: "All fields are required" }, { status: 400 });
@@ -25,7 +31,11 @@ export async function POST(req: NextRequest) {
 
     const selectedPlan = plan === "monthly" ? "monthly" : "yearly";
 
-    if (!hasStripeCheckoutConfig(selectedPlan)) {
+    if (paymentMethod !== "card" && paymentMethod !== "crypto") {
+      return NextResponse.json({ error: "Invalid payment method" }, { status: 400 });
+    }
+
+    if (paymentMethod === "card" && !hasStripeCheckoutConfig(selectedPlan)) {
       const priceId = getStripePriceId(selectedPlan);
       const priceVar =
         selectedPlan === "monthly" ? "STRIPE_PRICE_MONTHLY" : "STRIPE_PRICE_YEARLY";
@@ -35,6 +45,15 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json(
         { error: `Stripe is not configured correctly. ${reason}` },
+        { status: 503 }
+      );
+    }
+
+    if (paymentMethod === "crypto" && !hasCryptoPaymentConfig()) {
+      const reason = getCoinbaseBusinessConfigError() || "Coinbase credentials are missing.";
+
+      return NextResponse.json(
+        { error: `Crypto payments are not configured correctly. ${reason}` },
         { status: 503 }
       );
     }
@@ -66,6 +85,43 @@ export async function POST(req: NextRequest) {
         createdAt: new Date().toISOString(),
       });
 
+    if (paymentMethod === "crypto") {
+      let charge: Awaited<ReturnType<typeof createCoinbaseCharge>>;
+
+      try {
+        charge = await createCoinbaseCharge(selectedPlan, user.id, email);
+      } catch (error) {
+        console.error("Coinbase crypto charge error", error);
+        const message =
+          error instanceof Error && error.message.includes("Missing required scope")
+            ? error.message
+            : "Crypto payment could not be created. Please check your Coinbase Business API credentials and environment mode.";
+
+        return NextResponse.json(
+          { error: message },
+          { status: 503 }
+        );
+      }
+
+      if (!charge) {
+        return NextResponse.json(
+          { error: "Crypto payment could not be created. Please contact support." },
+          { status: 503 }
+        );
+      }
+
+      updateUser(user.id, { cryptoChargeId: charge.chargeId });
+
+      return NextResponse.json({
+        paymentMethod: "crypto",
+        userId: user.id,
+        chargeId: charge.chargeId,
+        chargeCode: charge.chargeCode,
+        hostedUrl: charge.hostedUrl,
+        qrCodeUrl: charge.qrCodeUrl,
+      });
+    }
+
     const payment = await createSubscriptionPayment(selectedPlan, user.id, email);
     if (!payment?.clientSecret) {
       return NextResponse.json(
@@ -75,6 +131,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({
+      paymentMethod: "card",
       clientSecret: payment.clientSecret,
       paymentIntentId: payment.paymentIntentId,
       userId: user.id,

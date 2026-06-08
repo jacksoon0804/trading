@@ -8,6 +8,7 @@ export interface User {
   subscription: SubscriptionPlan;
   subscriptionStatus: "active" | "inactive" | "cancelled";
   stripeCustomerId?: string;
+  cryptoChargeId?: string;
   createdAt: string;
 }
 

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { UserPlus, AlertCircle, CreditCard } from "lucide-react";
+import { UserPlus, AlertCircle, CreditCard, Bitcoin, ExternalLink } from "lucide-react";
 
 declare global {
   interface Window {
@@ -50,10 +50,18 @@ function RegisterForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [plan, setPlan] = useState<"monthly" | "yearly">(defaultPlan || "yearly");
+  const [paymentMethod, setPaymentMethod] = useState<"card" | "crypto">("card");
   const [error, setError] = useState("");
   const [cardError, setCardError] = useState("");
   const [loading, setLoading] = useState(false);
   const [cardReady, setCardReady] = useState(false);
+  const [cryptoPayment, setCryptoPayment] = useState<{
+    userId: string;
+    chargeId: string;
+    hostedUrl: string;
+    qrCodeUrl: string;
+  } | null>(null);
+  const [cryptoChecking, setCryptoChecking] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -114,7 +122,7 @@ function RegisterForm() {
     setLoading(true);
 
     try {
-      if (!stripeRef.current || !cardElementRef.current) {
+      if (paymentMethod === "card" && (!stripeRef.current || !cardElementRef.current)) {
         setError("Stripe card form is still loading. Please try again.");
         return;
       }
@@ -122,7 +130,7 @@ function RegisterForm() {
       const registerRes = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password, plan }),
+        body: JSON.stringify({ name, email, password, plan, paymentMethod }),
       });
 
       const registerData = await registerRes.json();
@@ -132,10 +140,20 @@ function RegisterForm() {
         return;
       }
 
+      if (registerData.paymentMethod === "crypto") {
+        setCryptoPayment({
+          userId: registerData.userId,
+          chargeId: registerData.chargeId,
+          hostedUrl: registerData.hostedUrl,
+          qrCodeUrl: registerData.qrCodeUrl,
+        });
+        return;
+      }
+
       const { error: stripeError, paymentIntent } =
-        await stripeRef.current.confirmCardPayment(registerData.clientSecret, {
+        await stripeRef.current!.confirmCardPayment(registerData.clientSecret, {
           payment_method: {
-            card: cardElementRef.current,
+            card: cardElementRef.current!,
             billing_details: { name, email },
           },
         });
@@ -171,6 +189,41 @@ function RegisterForm() {
     } finally {
       submittingRef.current = false;
       setLoading(false);
+    }
+  };
+
+  const checkCryptoPayment = async () => {
+    if (!cryptoPayment || cryptoChecking) return;
+
+    setError("");
+    setCryptoChecking(true);
+
+    try {
+      const res = await fetch("/api/crypto/coinbase/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chargeId: cryptoPayment.chargeId,
+          userId: cryptoPayment.userId,
+        }),
+      });
+      const data = await res.json();
+
+      if (res.status === 202) {
+        setError("Payment is still pending confirmation. Please check again in a moment.");
+        return;
+      }
+
+      if (!res.ok) {
+        setError(data.error || "Crypto payment confirmation failed");
+        return;
+      }
+
+      router.push("/dashboard?payment=success");
+    } catch {
+      setError("Unable to check crypto payment. Please try again.");
+    } finally {
+      setCryptoChecking(false);
     }
   };
 
@@ -270,7 +323,38 @@ function RegisterForm() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-neon/30 bg-neon/5 p-4">
+          <div>
+            <label className="mb-2 block text-sm text-cyber-silver">Payment Method</label>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("card")}
+                className={`flex items-center gap-2 rounded-xl border p-3 text-sm transition-all ${
+                  paymentMethod === "card"
+                    ? "border-neon bg-neon/10 text-neon"
+                    : "border-cyber-border text-cyber-silver hover:border-neon/30"
+                }`}
+              >
+                <CreditCard className="h-4 w-4" />
+                Card
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentMethod("crypto")}
+                className={`flex items-center gap-2 rounded-xl border p-3 text-sm transition-all ${
+                  paymentMethod === "crypto"
+                    ? "border-neon bg-neon/10 text-neon"
+                    : "border-cyber-border text-cyber-silver hover:border-neon/30"
+                }`}
+              >
+                <Bitcoin className="h-4 w-4" />
+                Crypto QR
+              </button>
+            </div>
+          </div>
+
+          {paymentMethod === "card" && (
+            <div className="rounded-xl border border-neon/30 bg-neon/5 p-4">
             <div className="mb-3 flex items-center gap-3">
               <CreditCard className="h-5 w-5 shrink-0 text-neon" />
               <div>
@@ -288,14 +372,67 @@ function RegisterForm() {
               )}
             </div>
           </div>
+          )}
+
+          {paymentMethod === "crypto" && (
+            <div className="rounded-xl border border-neon/30 bg-neon/5 p-4">
+              <div className="mb-3 flex items-center gap-3">
+                <Bitcoin className="h-5 w-5 shrink-0 text-neon" />
+                <div>
+                  <p className="font-semibold text-white">Crypto QR payment</p>
+                  <p className="text-sm text-cyber-silver">
+                    Scan the QR code or open the secure Coinbase Commerce payment page.
+                  </p>
+                </div>
+              </div>
+
+              {cryptoPayment ? (
+                <div className="space-y-4 text-center">
+                  <div className="mx-auto w-fit rounded-xl bg-white p-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={cryptoPayment.qrCodeUrl}
+                      alt="Crypto payment QR code"
+                      className="h-48 w-48"
+                    />
+                  </div>
+                  <a
+                    href={cryptoPayment.hostedUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-secondary mx-auto inline-flex text-sm"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    Open Payment Page
+                  </a>
+                  <button
+                    type="button"
+                    onClick={checkCryptoPayment}
+                    disabled={cryptoChecking}
+                    className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {cryptoChecking ? "Checking Payment..." : "I Paid - Check Confirmation"}
+                  </button>
+                </div>
+              ) : (
+                <p className="text-sm text-cyber-silver">
+                  Click below to create a crypto charge and generate your QR code.
+                </p>
+              )}
+            </div>
+          )}
 
           <button
             type="submit"
             className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-60"
-            disabled={loading || !cardReady}
+            disabled={loading || Boolean(cryptoPayment) || (paymentMethod === "card" && !cardReady)}
             aria-busy={loading}
           >
-            {loading ? "Processing Payment..." : "Create Account & Pay"}
+            {loading
+              ? "Processing Payment..."
+              : paymentMethod === "crypto"
+              ? "Generate Crypto QR"
+              : "Create Account & Pay"}
           </button>
         </form>
 
