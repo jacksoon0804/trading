@@ -17,8 +17,18 @@ export function getStripePriceId(plan: "monthly" | "yearly") {
     : process.env.STRIPE_PRICE_YEARLY;
 }
 
+export function isStripePriceId(value: string | undefined) {
+  return Boolean(value?.startsWith("price_"));
+}
+
 export function hasStripeCheckoutConfig(plan: "monthly" | "yearly") {
-  return Boolean(process.env.STRIPE_SECRET_KEY && getStripePriceId(plan));
+  const priceId = getStripePriceId(plan);
+
+  return Boolean(
+    process.env.STRIPE_SECRET_KEY &&
+      process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY &&
+      isStripePriceId(priceId)
+  );
 }
 
 export async function createCheckoutSession(
@@ -61,4 +71,56 @@ export async function createCheckoutSession(
   });
 
   return session;
+}
+
+export async function createSubscriptionPayment(
+  plan: "monthly" | "yearly",
+  userId: string,
+  email: string
+) {
+  const stripeClient = getStripe();
+  if (!stripeClient) return null;
+
+  const priceId = getStripePriceId(plan);
+  if (!priceId) return null;
+
+  const user = getUserById(userId);
+  let customerId = user?.stripeCustomerId;
+
+  if (!customerId) {
+    const customer = await stripeClient.customers.create({
+      email,
+      metadata: { userId },
+    });
+    customerId = customer.id;
+    updateUser(userId, { stripeCustomerId: customer.id });
+  }
+
+  const subscription = await stripeClient.subscriptions.create({
+    customer: customerId,
+    items: [{ price: priceId }],
+    payment_behavior: "default_incomplete",
+    payment_settings: {
+      payment_method_types: ["card"],
+      save_default_payment_method: "on_subscription",
+    },
+    metadata: { userId, plan },
+    expand: ["latest_invoice.payment_intent"],
+  });
+
+  const latestInvoice = subscription.latest_invoice as Stripe.Invoice & {
+    payment_intent?: Stripe.PaymentIntent;
+  };
+  const paymentIntent = latestInvoice?.payment_intent;
+
+  if (!paymentIntent?.client_secret) {
+    return null;
+  }
+
+  return {
+    clientSecret: paymentIntent.client_secret,
+    paymentIntentId: paymentIntent.id,
+    subscriptionId: subscription.id,
+    customerId,
+  };
 }

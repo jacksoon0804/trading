@@ -1,51 +1,175 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useEffect, useRef, useState, Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { UserPlus, AlertCircle, CreditCard } from "lucide-react";
 
+declare global {
+  interface Window {
+    Stripe?: (publishableKey: string) => StripeClient;
+  }
+}
+
+type StripeClient = {
+  elements: () => StripeElements;
+  confirmCardPayment: (
+    clientSecret: string,
+    options: {
+      payment_method: {
+        card: StripeCardElement;
+        billing_details: { name: string; email: string };
+      };
+    }
+  ) => Promise<{
+    error?: { message?: string };
+    paymentIntent?: { id: string; status: string };
+  }>;
+};
+
+type StripeElements = {
+  create: (type: "card", options?: Record<string, unknown>) => StripeCardElement;
+};
+
+type StripeCardElement = {
+  mount: (selector: string) => void;
+  destroy: () => void;
+  on: (event: "change", handler: (event: { error?: { message?: string } }) => void) => void;
+};
+
 function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const defaultPlan = searchParams.get("plan") as "monthly" | "yearly" | null;
+  const cardElementRef = useRef<StripeCardElement | null>(null);
+  const stripeRef = useRef<StripeClient | null>(null);
+  const submittingRef = useRef(false);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [plan, setPlan] = useState<"monthly" | "yearly">(defaultPlan || "yearly");
   const [error, setError] = useState("");
+  const [cardError, setCardError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [cardReady, setCardReady] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+
+    const mountCardElement = () => {
+      const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+
+      if (!publishableKey || !window.Stripe || cardElementRef.current) return;
+
+      const stripe = window.Stripe(publishableKey);
+      const elements = stripe.elements();
+      const card = elements.create("card", {
+        style: {
+          base: {
+            color: "#ffffff",
+            fontFamily: "monospace",
+            fontSize: "15px",
+            "::placeholder": { color: "rgba(192, 197, 206, 0.55)" },
+          },
+          invalid: { color: "#f87171" },
+        },
+      });
+
+      card.mount("#stripe-card-element");
+      card.on("change", (event) => setCardError(event.error?.message || ""));
+
+      stripeRef.current = stripe;
+      cardElementRef.current = card;
+      if (mounted) setCardReady(true);
+    };
+
+    if (window.Stripe) {
+      mountCardElement();
+    } else {
+      const script = document.createElement("script");
+      script.src = "https://js.stripe.com/v3/";
+      script.async = true;
+      script.onload = mountCardElement;
+      script.onerror = () => setError("Unable to load Stripe payment form.");
+      document.body.appendChild(script);
+    }
+
+    return () => {
+      mounted = false;
+      cardElementRef.current?.destroy();
+      cardElementRef.current = null;
+      stripeRef.current = null;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (submittingRef.current) return;
+
+    submittingRef.current = true;
     setError("");
     setLoading(true);
 
     try {
-      const res = await fetch("/api/auth/register", {
+      if (!stripeRef.current || !cardElementRef.current) {
+        setError("Stripe card form is still loading. Please try again.");
+        return;
+      }
+
+      const registerRes = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, email, password, plan }),
       });
 
-      const data = await res.json();
+      const registerData = await registerRes.json();
 
-      if (!res.ok) {
-        setError(data.error || "Registration failed");
+      if (!registerRes.ok) {
+        setError(registerData.error || "Registration failed");
         return;
       }
 
-      if (data.checkoutUrl) {
-        window.location.href = data.checkoutUrl;
+      const { error: stripeError, paymentIntent } =
+        await stripeRef.current.confirmCardPayment(registerData.clientSecret, {
+          payment_method: {
+            card: cardElementRef.current,
+            billing_details: { name, email },
+          },
+        });
+
+      if (stripeError) {
+        setError(stripeError.message || "Card payment failed");
         return;
       }
 
-      router.push("/dashboard");
+      if (!paymentIntent?.id || paymentIntent.status !== "succeeded") {
+        setError("Payment did not complete. Please try another card.");
+        return;
+      }
+
+      const confirmRes = await fetch("/api/stripe/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paymentIntentId: paymentIntent.id,
+          userId: registerData.userId,
+        }),
+      });
+      const confirmData = await confirmRes.json();
+
+      if (!confirmRes.ok) {
+        setError(confirmData.error || "Payment confirmation failed");
+        return;
+      }
+
+      router.push("/dashboard?payment=success");
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -72,10 +196,10 @@ function RegisterForm() {
           </div>
         </div>
 
-        {error && (
+        {(error || cardError) && (
           <div className="mb-4 flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
             <AlertCircle className="h-4 w-4 shrink-0" />
-            {error}
+            {error || cardError}
           </div>
         )}
 
@@ -147,19 +271,31 @@ function RegisterForm() {
           </div>
 
           <div className="rounded-xl border border-neon/30 bg-neon/5 p-4">
-            <div className="flex items-center gap-3">
+            <div className="mb-3 flex items-center gap-3">
               <CreditCard className="h-5 w-5 shrink-0 text-neon" />
               <div>
-                <p className="font-semibold text-white">Stripe card checkout</p>
+                <p className="font-semibold text-white">Card payment</p>
                 <p className="text-sm text-cyber-silver">
-                  Pay securely with a credit or debit card.
+                  Secured by Stripe. Card details never touch our server.
                 </p>
               </div>
             </div>
+            <label className="mb-1.5 block text-sm text-cyber-silver">Card Details</label>
+            <div className="rounded-xl border border-cyber-border bg-cyber-dark/80 px-4 py-3">
+              <div id="stripe-card-element" className="min-h-[24px]" />
+              {!cardReady && (
+                <p className="text-sm text-cyber-silver/70">Loading secure card form...</p>
+              )}
+            </div>
           </div>
 
-          <button type="submit" className="btn-primary w-full" disabled={loading}>
-            {loading ? "Processing..." : "Continue to Card Payment"}
+          <button
+            type="submit"
+            className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={loading || !cardReady}
+            aria-busy={loading}
+          >
+            {loading ? "Processing Payment..." : "Create Account & Pay"}
           </button>
         </form>
 
