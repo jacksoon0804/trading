@@ -10,7 +10,9 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@types/better-sqlite3": "^7.6.13",
     "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^12.10.0",
     "jose": "^5.9.6",
     "lucide-react": "^0.460.0",
     "next": "14.2.18",

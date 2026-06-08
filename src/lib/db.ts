@@ -1,9 +1,11 @@
 import fs from "fs";
 import path from "path";
-import type { User } from "@/types";
+import Database from "better-sqlite3";
+import type { SubscriptionPlan, User } from "@/types";
 
 const DATA_DIR = path.join(process.cwd(), "data");
-const USERS_FILE = path.join(DATA_DIR, "users.json");
+const SQLITE_FILE = path.join(DATA_DIR, "app.sqlite");
+const LEGACY_USERS_FILE = path.join(DATA_DIR, "users.json");
 
 const DEFAULT_ADMIN: User = {
   id: "user_admin",
@@ -15,25 +17,19 @@ const DEFAULT_ADMIN: User = {
   createdAt: "2025-01-01T00:00:00.000Z",
 };
 
-function ensureDefaultAdmin() {
-  ensureDataDir();
-  const users = readUsersRaw();
-  if (!users.some((u) => u.email.toLowerCase() === DEFAULT_ADMIN.email)) {
-    users.push(DEFAULT_ADMIN);
-    writeUsers(users);
-  }
-}
+type UserRow = {
+  id: string;
+  email: string;
+  name: string;
+  password_hash: string;
+  subscription: SubscriptionPlan;
+  subscription_status: "active" | "inactive" | "cancelled";
+  stripe_customer_id: string | null;
+  crypto_charge_id: string | null;
+  created_at: string;
+};
 
-function readUsersRaw(): User[] {
-  if (!fs.existsSync(USERS_FILE)) {
-    return [];
-  }
-  try {
-    return JSON.parse(fs.readFileSync(USERS_FILE, "utf-8"));
-  } catch {
-    return [];
-  }
-}
+let db: Database.Database | null = null;
 
 function ensureDataDir() {
   if (!fs.existsSync(DATA_DIR)) {
@@ -41,37 +37,182 @@ function ensureDataDir() {
   }
 }
 
-function readUsers(): User[] {
+function getDb() {
+  if (db) return db;
+
   ensureDataDir();
+  db = new Database(SQLITE_FILE);
+  db.pragma("journal_mode = WAL");
+  db.pragma("foreign_keys = ON");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      subscription TEXT,
+      subscription_status TEXT NOT NULL DEFAULT 'inactive',
+      stripe_customer_id TEXT,
+      crypto_charge_id TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+  `);
+
+  migrateLegacyUsers();
   ensureDefaultAdmin();
-  return readUsersRaw();
+
+  return db;
 }
 
-function writeUsers(users: User[]) {
-  ensureDataDir();
-  fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
+function rowToUser(row: UserRow | undefined): User | undefined {
+  if (!row) return undefined;
+
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    passwordHash: row.password_hash,
+    subscription: row.subscription,
+    subscriptionStatus: row.subscription_status,
+    stripeCustomerId: row.stripe_customer_id || undefined,
+    cryptoChargeId: row.crypto_charge_id || undefined,
+    createdAt: row.created_at,
+  };
+}
+
+function writeUser(user: User) {
+  const database = getDb();
+
+  database
+    .prepare(`
+      INSERT INTO users (
+        id,
+        email,
+        name,
+        password_hash,
+        subscription,
+        subscription_status,
+        stripe_customer_id,
+        crypto_charge_id,
+        created_at
+      )
+      VALUES (
+        @id,
+        @email,
+        @name,
+        @passwordHash,
+        @subscription,
+        @subscriptionStatus,
+        @stripeCustomerId,
+        @cryptoChargeId,
+        @createdAt
+      )
+      ON CONFLICT(id) DO UPDATE SET
+        email = excluded.email,
+        name = excluded.name,
+        password_hash = excluded.password_hash,
+        subscription = excluded.subscription,
+        subscription_status = excluded.subscription_status,
+        stripe_customer_id = excluded.stripe_customer_id,
+        crypto_charge_id = excluded.crypto_charge_id,
+        created_at = excluded.created_at
+    `)
+    .run({
+      ...user,
+      stripeCustomerId: user.stripeCustomerId || null,
+      cryptoChargeId: user.cryptoChargeId || null,
+    });
+}
+
+function ensureDefaultAdmin() {
+  const existing = db
+    ?.prepare("SELECT id FROM users WHERE email = ?")
+    .get(DEFAULT_ADMIN.email) as { id: string } | undefined;
+
+  if (!existing) writeUser(DEFAULT_ADMIN);
+}
+
+function migrateLegacyUsers() {
+  if (!fs.existsSync(LEGACY_USERS_FILE)) return;
+
+  let users: User[] = [];
+  try {
+    users = JSON.parse(fs.readFileSync(LEGACY_USERS_FILE, "utf-8")) as User[];
+  } catch {
+    return;
+  }
+
+  const insert = db!.prepare(`
+    INSERT OR IGNORE INTO users (
+      id,
+      email,
+      name,
+      password_hash,
+      subscription,
+      subscription_status,
+      stripe_customer_id,
+      crypto_charge_id,
+      created_at
+    )
+    VALUES (
+      @id,
+      @email,
+      @name,
+      @passwordHash,
+      @subscription,
+      @subscriptionStatus,
+      @stripeCustomerId,
+      @cryptoChargeId,
+      @createdAt
+    )
+  `);
+
+  const migrate = db!.transaction((rows: User[]) => {
+    for (const user of rows) {
+      if (!user.id || !user.email || !user.passwordHash) continue;
+      insert.run({
+        ...user,
+        name: user.name || user.email,
+        subscription: user.subscription || null,
+        subscriptionStatus: user.subscriptionStatus || "inactive",
+        stripeCustomerId: user.stripeCustomerId || null,
+        cryptoChargeId: user.cryptoChargeId || null,
+        createdAt: user.createdAt || new Date().toISOString(),
+      });
+    }
+  });
+
+  migrate(users);
 }
 
 export function getUserByEmail(email: string): User | undefined {
-  return readUsers().find((u) => u.email.toLowerCase() === email.toLowerCase());
+  const row = getDb()
+    .prepare("SELECT * FROM users WHERE email = ?")
+    .get(email) as UserRow | undefined;
+
+  return rowToUser(row);
 }
 
 export function getUserById(id: string): User | undefined {
-  return readUsers().find((u) => u.id === id);
+  const row = getDb()
+    .prepare("SELECT * FROM users WHERE id = ?")
+    .get(id) as UserRow | undefined;
+
+  return rowToUser(row);
 }
 
 export function createUser(user: User): User {
-  const users = readUsers();
-  users.push(user);
-  writeUsers(users);
+  writeUser(user);
   return user;
 }
 
 export function updateUser(id: string, updates: Partial<User>): User | undefined {
-  const users = readUsers();
-  const index = users.findIndex((u) => u.id === id);
-  if (index === -1) return undefined;
-  users[index] = { ...users[index], ...updates };
-  writeUsers(users);
-  return users[index];
+  const existing = getUserById(id);
+  if (!existing) return undefined;
+
+  const next: User = { ...existing, ...updates };
+  writeUser(next);
+  return next;
 }
