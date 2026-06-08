@@ -1,0 +1,15 @@
+.git
+.next
+node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.env
+.env.production
+.env*.local
+data/*.sqlite
+data/*.sqlite-*
+data/users.json
+Dockerfile
+docker-compose*.yml
+README.deploy.md
