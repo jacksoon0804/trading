@@ -38,6 +38,13 @@ type StripeCardElement = {
   on: (event: "change", handler: (event: { error?: { message?: string } }) => void) => void;
 };
 
+type CardBrand = "visa" | "mastercard";
+
+const CARD_BRANDS: Array<{ value: CardBrand; label: string; mark: string }> = [
+  { value: "visa", label: "Visa", mark: "VISA" },
+  { value: "mastercard", label: "Mastercard", mark: "MC" },
+];
+
 function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -51,6 +58,7 @@ function RegisterForm() {
   const [password, setPassword] = useState("");
   const [plan, setPlan] = useState<"monthly" | "yearly">(defaultPlan || "yearly");
   const [paymentMethod, setPaymentMethod] = useState<"card" | "crypto">("card");
+  const [cardBrand, setCardBrand] = useState<CardBrand>("visa");
   const [error, setError] = useState("");
   const [cardError, setCardError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -130,7 +138,7 @@ function RegisterForm() {
       const registerRes = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password, plan, paymentMethod }),
+        body: JSON.stringify({ name, email, password, plan, paymentMethod, cardBrand }),
       });
 
       const registerData = await registerRes.json();
@@ -362,6 +370,34 @@ function RegisterForm() {
                 <p className="text-sm text-cyber-silver">
                   Secured by Stripe. Card details never touch our server.
                 </p>
+              </div>
+            </div>
+            <div className="mb-4">
+              <label className="mb-2 block text-sm text-cyber-silver">Card Type</label>
+              <div className="grid grid-cols-2 gap-3">
+                {CARD_BRANDS.map((brand) => (
+                  <button
+                    key={brand.value}
+                    type="button"
+                    onClick={() => setCardBrand(brand.value)}
+                    className={`flex min-h-12 items-center justify-between rounded-lg border px-3 text-sm transition-all ${
+                      cardBrand === brand.value
+                        ? "border-neon bg-neon/10 text-neon"
+                        : "border-cyber-border bg-cyber-dark/50 text-cyber-silver hover:border-neon/30"
+                    }`}
+                  >
+                    <span className="font-semibold">{brand.label}</span>
+                    <span
+                      className={`rounded px-2 py-1 font-mono text-[11px] font-bold ${
+                        brand.value === "visa"
+                          ? "bg-blue-500/20 text-blue-200"
+                          : "bg-orange-500/20 text-orange-200"
+                      }`}
+                    >
+                      {brand.mark}
+                    </span>
+                  </button>
+                ))}
               </div>
             </div>
             <label className="mb-1.5 block text-sm text-cyber-silver">Card Details</label>

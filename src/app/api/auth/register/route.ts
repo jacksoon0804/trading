@@ -16,7 +16,14 @@ import { updateUser } from "@/lib/db";
 
 export async function POST(req: NextRequest) {
   try {
-    const { name, email, password, plan, paymentMethod = "card" } = await req.json();
+    const {
+      name,
+      email,
+      password,
+      plan,
+      paymentMethod = "card",
+      cardBrand,
+    } = await req.json();
 
     if (!name || !email || !password) {
       return NextResponse.json({ error: "All fields are required" }, { status: 400 });
@@ -34,6 +41,9 @@ export async function POST(req: NextRequest) {
     if (paymentMethod !== "card" && paymentMethod !== "crypto") {
       return NextResponse.json({ error: "Invalid payment method" }, { status: 400 });
     }
+
+    const selectedCardBrand =
+      cardBrand === "visa" || cardBrand === "mastercard" ? cardBrand : undefined;
 
     if (paymentMethod === "card" && !hasStripeCheckoutConfig(selectedPlan)) {
       const priceId = getStripePriceId(selectedPlan);
@@ -122,7 +132,12 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const payment = await createSubscriptionPayment(selectedPlan, user.id, email);
+    const payment = await createSubscriptionPayment(
+      selectedPlan,
+      user.id,
+      email,
+      selectedCardBrand
+    );
     if (!payment?.clientSecret) {
       return NextResponse.json(
         { error: "Stripe is not configured. Please contact support." },

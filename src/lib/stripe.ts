@@ -76,7 +76,8 @@ export async function createCheckoutSession(
 export async function createSubscriptionPayment(
   plan: "monthly" | "yearly",
   userId: string,
-  email: string
+  email: string,
+  cardBrand?: "visa" | "mastercard"
 ) {
   const stripeClient = getStripe();
   if (!stripeClient) return null;
@@ -104,7 +105,11 @@ export async function createSubscriptionPayment(
       payment_method_types: ["card"],
       save_default_payment_method: "on_subscription",
     },
-    metadata: { userId, plan },
+    metadata: {
+      userId,
+      plan,
+      ...(cardBrand ? { selectedCardBrand: cardBrand } : {}),
+    },
     expand: ["latest_invoice.payment_intent"],
   });
 
