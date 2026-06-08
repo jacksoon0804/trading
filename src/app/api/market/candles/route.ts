@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { getSession, subscriptionRequiredResponse } from "@/lib/auth";
 import { getMarketCandles } from "@/lib/market-data";
 
 export async function GET(req: NextRequest) {
   const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const guard = subscriptionRequiredResponse(session);
+  if (guard) return guard;
 
   const symbol = req.nextUrl.searchParams.get("symbol") || "MEXC:BTCUSDT";
   const interval = req.nextUrl.searchParams.get("interval") || "1";

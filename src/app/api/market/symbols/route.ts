@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { getSession, subscriptionRequiredResponse } from "@/lib/auth";
 import {
   getCachedMarketSymbols,
   getMexcSymbols,
@@ -57,9 +57,8 @@ function rankSymbol(item: MarketSymbol, query: string) {
 
 export async function GET(req: NextRequest) {
   const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const guard = subscriptionRequiredResponse(session);
+  if (guard) return guard;
 
   const query = normalizeSearch(req.nextUrl.searchParams.get("q") || "");
   const limitParam = req.nextUrl.searchParams.get("limit");

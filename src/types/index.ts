@@ -7,6 +7,7 @@ export interface User {
   passwordHash: string;
   subscription: SubscriptionPlan;
   subscriptionStatus: "active" | "inactive" | "cancelled";
+  subscriptionEndsAt?: string;
   stripeCustomerId?: string;
   cryptoChargeId?: string;
   createdAt: string;
@@ -30,4 +31,6 @@ export interface SessionPayload {
   name: string;
   subscription: SubscriptionPlan;
   subscriptionStatus: string;
+  subscriptionEndsAt?: string;
+  subscriptionExpired?: boolean;
 }

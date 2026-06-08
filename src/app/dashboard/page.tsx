@@ -16,11 +16,27 @@ import type { Signal } from "@/types";
 import { getSocialProof } from "@/lib/config";
 
 const social = getSocialProof();
+const SUBSCRIPTION_EXPIRED_COPY =
+  "Your subscription has finished. Please upgrade or renew to continue using AI Tradeify.";
+
+function formatSubscriptionDate(value?: string) {
+  if (!value) return "Not available";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Not available";
+  return date.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
 
 export default function DashboardPage() {
   const router = useRouter();
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [userName, setUserName] = useState("");
+  const [subscriptionEndsAt, setSubscriptionEndsAt] = useState<string | undefined>();
+  const [subscriptionExpired, setSubscriptionExpired] = useState(false);
+  const [subscriptionMessage, setSubscriptionMessage] = useState("");
   const [ticker, setTicker] = useState("MEXC:BTCUSDT");
   const [tickerLabel, setTickerLabel] = useState("BTC/USDT");
   const [interval, setInterval] = useState("5");
@@ -39,6 +55,15 @@ export default function DashboardPage() {
           return;
         }
 
+        if (data.user.subscriptionExpired) {
+          setAuthenticated(true);
+          setUserName(data.user.name);
+          setSubscriptionEndsAt(data.user.subscriptionEndsAt);
+          setSubscriptionExpired(true);
+          setSubscriptionMessage(SUBSCRIPTION_EXPIRED_COPY);
+          return;
+        }
+
         if (data.user.subscriptionStatus !== "active" || !data.user.subscription) {
           router.push("/register?payment=required");
           return;
@@ -46,12 +71,15 @@ export default function DashboardPage() {
 
         setAuthenticated(true);
         setUserName(data.user.name);
+        setSubscriptionEndsAt(data.user.subscriptionEndsAt);
+        setSubscriptionExpired(false);
+        setSubscriptionMessage("");
       })
       .catch(() => router.push("/login"));
   }, [router]);
 
   useEffect(() => {
-    if (!authenticated) return;
+    if (!authenticated || subscriptionExpired) return;
 
     const params = new URLSearchParams({
       ticker,
@@ -60,12 +88,21 @@ export default function DashboardPage() {
     });
 
     fetch(`/api/signals/history?${params}`)
-      .then((res) => res.json())
-      .then((data) => setSignalHistory(data.signals || []))
+      .then((res) => res.json().then((data) => ({ res, data })))
+      .then(({ res, data }) => {
+        if (res.status === 402) {
+          setSubscriptionExpired(true);
+          setSubscriptionMessage(data.error || SUBSCRIPTION_EXPIRED_COPY);
+          return;
+        }
+        setSignalHistory(data.signals || []);
+      })
       .catch(() => {});
-  }, [ticker, interval, tradeStyle, authenticated]);
+  }, [ticker, interval, tradeStyle, authenticated, subscriptionExpired]);
 
   const fetchSignal = useCallback(async (symbol: string) => {
+    if (subscriptionExpired) return;
+
     setLoading(true);
     try {
       const params = new URLSearchParams({
@@ -75,6 +112,11 @@ export default function DashboardPage() {
       });
       const res = await fetch(`/api/signals/generate?${params}`);
       const data = await res.json();
+      if (res.status === 402) {
+        setSubscriptionExpired(true);
+        setSubscriptionMessage(data.error || SUBSCRIPTION_EXPIRED_COPY);
+        return;
+      }
       if (data.signal) {
         setCurrentSignal(data.signal);
         setSignalHistory((prev) => [data.signal, ...prev.slice(0, 11)]);
@@ -84,13 +126,13 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [interval, tradeStyle]);
+  }, [interval, tradeStyle, subscriptionExpired]);
 
   useEffect(() => {
-    if (authenticated && aiEnabled) {
+    if (authenticated && aiEnabled && !subscriptionExpired) {
       fetchSignal(ticker);
     }
-  }, [ticker, authenticated, aiEnabled, fetchSignal]);
+  }, [ticker, authenticated, aiEnabled, subscriptionExpired, fetchSignal]);
 
   const handleTickerSelect = (symbol: string, label: string) => {
     setTicker(symbol);
@@ -119,6 +161,12 @@ export default function DashboardPage() {
               <p className="text-sm text-cyber-silver">
                 Viewing: <span className="font-mono text-neon">{tickerLabel}</span>
               </p>
+              <p className="mt-1 text-sm text-cyber-silver">
+                Subscription ends:{" "}
+                <span className={subscriptionExpired ? "text-red-400" : "text-neon"}>
+                  {formatSubscriptionDate(subscriptionEndsAt)}
+                </span>
+              </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <LiveUsersCounter
@@ -129,6 +177,35 @@ export default function DashboardPage() {
               <TradeStyleToggle style={tradeStyle} onChange={setTradeStyle} />
             </div>
           </div>
+
+          {subscriptionExpired ? (
+            <div className="glass-card neon-border p-6">
+              <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                <div>
+                  <h2 className="font-display text-xl font-bold text-white">
+                    Subscription Finished
+                  </h2>
+                  <p className="mt-2 max-w-2xl text-sm leading-relaxed text-cyber-silver">
+                    {subscriptionMessage || SUBSCRIPTION_EXPIRED_COPY}
+                  </p>
+                  <p className="mt-2 text-sm text-cyber-silver">
+                    End date:{" "}
+                    <span className="font-mono text-red-400">
+                      {formatSubscriptionDate(subscriptionEndsAt)}
+                    </span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => router.push("/register?payment=required")}
+                  className="btn-primary shrink-0"
+                >
+                  Renew Subscription
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
 
           {/* Search + Intervals */}
           <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -176,6 +253,8 @@ export default function DashboardPage() {
               </p>
             </div> */}
           </div>
+            </>
+          )}
         </div>
       </main>
     </>

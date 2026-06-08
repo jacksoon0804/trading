@@ -27,6 +27,7 @@ export async function POST(req: NextRequest) {
       name: user.name,
       subscription: user.subscription,
       subscriptionStatus: user.subscriptionStatus,
+      subscriptionEndsAt: user.subscriptionEndsAt,
     });
 
     return NextResponse.json({ success: true });

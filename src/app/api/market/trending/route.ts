@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { getSession, subscriptionRequiredResponse } from "@/lib/auth";
 import {
   getTrendingMarkets,
   type TrendingAssetType,
@@ -11,9 +11,8 @@ const PERIODS = new Set(["day", "week"]);
 
 export async function GET(req: NextRequest) {
   const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const guard = subscriptionRequiredResponse(session);
+  if (guard) return guard;
 
   const assetParam = req.nextUrl.searchParams.get("asset") || "all";
   const periodParam = req.nextUrl.searchParams.get("period") || "day";

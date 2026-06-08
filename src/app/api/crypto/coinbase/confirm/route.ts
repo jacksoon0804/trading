@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createSession } from "@/lib/auth";
+import { createSession, getSubscriptionEndDate } from "@/lib/auth";
 import { getUserById, updateUser } from "@/lib/db";
 import { getCoinbaseCharge, isCoinbaseChargeConfirmed } from "@/lib/crypto-payments";
 
@@ -31,6 +31,7 @@ export async function POST(req: NextRequest) {
     const updatedUser = updateUser(userId, {
       subscription: plan,
       subscriptionStatus: "active",
+      subscriptionEndsAt: getSubscriptionEndDate(plan),
       cryptoChargeId: charge.id,
     });
 
@@ -40,6 +41,7 @@ export async function POST(req: NextRequest) {
       name: user.name,
       subscription: updatedUser?.subscription || plan,
       subscriptionStatus: updatedUser?.subscriptionStatus || "active",
+      subscriptionEndsAt: updatedUser?.subscriptionEndsAt,
     });
 
     return NextResponse.json({ success: true });

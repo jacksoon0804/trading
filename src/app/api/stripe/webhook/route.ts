@@ -3,6 +3,11 @@ import { getStripe } from "@/lib/stripe";
 import { updateUser } from "@/lib/db";
 import type { SubscriptionPlan } from "@/types";
 
+function stripePeriodEnd(value: unknown) {
+  if (typeof value !== "number") return undefined;
+  return new Date(value * 1000).toISOString();
+}
+
 export async function POST(req: NextRequest) {
   const stripe = getStripe();
   if (!stripe) {
@@ -29,9 +34,16 @@ export async function POST(req: NextRequest) {
       const plan = session.metadata?.plan as Exclude<SubscriptionPlan, null>;
 
       if (userId && plan) {
+        const subscription =
+          typeof session.subscription === "object" && session.subscription
+            ? session.subscription
+            : undefined;
         updateUser(userId, {
           subscription: plan,
           subscriptionStatus: "active",
+          subscriptionEndsAt: subscription
+            ? stripePeriodEnd(subscription.current_period_end)
+            : undefined,
           stripeCustomerId: session.customer as string,
         });
       }
@@ -47,6 +59,7 @@ export async function POST(req: NextRequest) {
       if (userId) {
         updateUser(userId, {
           subscriptionStatus: "cancelled",
+          subscriptionEndsAt: stripePeriodEnd(subscription.current_period_end),
         });
       }
     }
@@ -58,12 +71,14 @@ export async function POST(req: NextRequest) {
       const object = event.data.object as {
         metadata?: { userId?: string };
         status?: string;
+        current_period_end?: number;
       };
       const userId = object.metadata?.userId;
 
       if (userId && object.status) {
         updateUser(userId, {
           subscriptionStatus: object.status === "active" ? "active" : "inactive",
+          subscriptionEndsAt: stripePeriodEnd(object.current_period_end),
         });
       }
     }

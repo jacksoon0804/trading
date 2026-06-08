@@ -19,6 +19,14 @@ export async function GET(req: NextRequest) {
     const userId =
       checkoutSession.metadata?.userId || checkoutSession.client_reference_id || "";
     const plan = checkoutSession.metadata?.plan === "monthly" ? "monthly" : "yearly";
+    const stripeSubscription =
+      typeof checkoutSession.subscription === "object" && checkoutSession.subscription
+        ? checkoutSession.subscription
+        : undefined;
+    const subscriptionEndsAt =
+      stripeSubscription && "current_period_end" in stripeSubscription
+        ? new Date(Number(stripeSubscription.current_period_end) * 1000).toISOString()
+        : undefined;
     const paid =
       checkoutSession.payment_status === "paid" ||
       checkoutSession.status === "complete";
@@ -35,6 +43,7 @@ export async function GET(req: NextRequest) {
     const updatedUser = updateUser(userId, {
       subscription: plan,
       subscriptionStatus: "active",
+      subscriptionEndsAt,
       stripeCustomerId:
         typeof checkoutSession.customer === "string"
           ? checkoutSession.customer
@@ -47,6 +56,7 @@ export async function GET(req: NextRequest) {
       name: user.name,
       subscription: updatedUser?.subscription || plan,
       subscriptionStatus: updatedUser?.subscriptionStatus || "active",
+      subscriptionEndsAt: updatedUser?.subscriptionEndsAt || subscriptionEndsAt,
     });
 
     return NextResponse.redirect(`${appUrl}/dashboard?payment=success`);

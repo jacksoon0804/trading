@@ -24,6 +24,7 @@ type UserRow = {
   password_hash: string;
   subscription: SubscriptionPlan;
   subscription_status: "active" | "inactive" | "cancelled";
+  subscription_ends_at: string | null;
   stripe_customer_id: string | null;
   crypto_charge_id: string | null;
   created_at: string;
@@ -52,6 +53,7 @@ function getDb() {
       password_hash TEXT NOT NULL,
       subscription TEXT,
       subscription_status TEXT NOT NULL DEFAULT 'inactive',
+      subscription_ends_at TEXT,
       stripe_customer_id TEXT,
       crypto_charge_id TEXT,
       created_at TEXT NOT NULL
@@ -59,6 +61,7 @@ function getDb() {
 
     CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
   `);
+  ensureColumn("users", "subscription_ends_at", "TEXT");
 
   migrateLegacyUsers();
   ensureDefaultAdmin();
@@ -76,6 +79,7 @@ function rowToUser(row: UserRow | undefined): User | undefined {
     passwordHash: row.password_hash,
     subscription: row.subscription,
     subscriptionStatus: row.subscription_status,
+    subscriptionEndsAt: row.subscription_ends_at || undefined,
     stripeCustomerId: row.stripe_customer_id || undefined,
     cryptoChargeId: row.crypto_charge_id || undefined,
     createdAt: row.created_at,
@@ -94,6 +98,7 @@ function writeUser(user: User) {
         password_hash,
         subscription,
         subscription_status,
+        subscription_ends_at,
         stripe_customer_id,
         crypto_charge_id,
         created_at
@@ -105,6 +110,7 @@ function writeUser(user: User) {
         @passwordHash,
         @subscription,
         @subscriptionStatus,
+        @subscriptionEndsAt,
         @stripeCustomerId,
         @cryptoChargeId,
         @createdAt
@@ -115,15 +121,27 @@ function writeUser(user: User) {
         password_hash = excluded.password_hash,
         subscription = excluded.subscription,
         subscription_status = excluded.subscription_status,
+        subscription_ends_at = excluded.subscription_ends_at,
         stripe_customer_id = excluded.stripe_customer_id,
         crypto_charge_id = excluded.crypto_charge_id,
         created_at = excluded.created_at
     `)
     .run({
       ...user,
+      subscriptionEndsAt: user.subscriptionEndsAt || null,
       stripeCustomerId: user.stripeCustomerId || null,
       cryptoChargeId: user.cryptoChargeId || null,
     });
+}
+
+function ensureColumn(table: string, column: string, definition: string) {
+  const existing = db!
+    .prepare(`PRAGMA table_info(${table})`)
+    .all() as Array<{ name: string }>;
+
+  if (!existing.some((item) => item.name === column)) {
+    db!.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
 }
 
 function ensureDefaultAdmin() {
@@ -152,6 +170,7 @@ function migrateLegacyUsers() {
       password_hash,
       subscription,
       subscription_status,
+      subscription_ends_at,
       stripe_customer_id,
       crypto_charge_id,
       created_at
@@ -163,6 +182,7 @@ function migrateLegacyUsers() {
       @passwordHash,
       @subscription,
       @subscriptionStatus,
+      @subscriptionEndsAt,
       @stripeCustomerId,
       @cryptoChargeId,
       @createdAt
@@ -177,6 +197,7 @@ function migrateLegacyUsers() {
         name: user.name || user.email,
         subscription: user.subscription || null,
         subscriptionStatus: user.subscriptionStatus || "inactive",
+        subscriptionEndsAt: user.subscriptionEndsAt || null,
         stripeCustomerId: user.stripeCustomerId || null,
         cryptoChargeId: user.cryptoChargeId || null,
         createdAt: user.createdAt || new Date().toISOString(),
@@ -212,7 +233,10 @@ export function updateUser(id: string, updates: Partial<User>): User | undefined
   const existing = getUserById(id);
   if (!existing) return undefined;
 
-  const next: User = { ...existing, ...updates };
+  const definedUpdates = Object.fromEntries(
+    Object.entries(updates).filter(([, value]) => value !== undefined)
+  ) as Partial<User>;
+  const next: User = { ...existing, ...definedUpdates };
   writeUser(next);
   return next;
 }

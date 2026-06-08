@@ -34,6 +34,10 @@ export async function POST(req: NextRequest) {
       typeof invoice === "object" && invoice ? invoice.subscription : undefined;
     const subscriptionMeta =
       typeof subscription === "object" && subscription ? subscription.metadata : undefined;
+    const subscriptionEndsAt =
+      typeof subscription === "object" && subscription && "current_period_end" in subscription
+        ? new Date(Number(subscription.current_period_end) * 1000).toISOString()
+        : undefined;
 
     if (subscriptionMeta?.userId && subscriptionMeta.userId !== userId) {
       return NextResponse.json({ error: "Payment does not match user" }, { status: 403 });
@@ -49,6 +53,7 @@ export async function POST(req: NextRequest) {
     const updatedUser = updateUser(userId, {
       subscription: plan,
       subscriptionStatus: "active",
+      subscriptionEndsAt,
       stripeCustomerId:
         typeof paymentIntent.customer === "string"
           ? paymentIntent.customer
@@ -61,6 +66,7 @@ export async function POST(req: NextRequest) {
       name: user.name,
       subscription: updatedUser?.subscription || plan,
       subscriptionStatus: updatedUser?.subscriptionStatus || "active",
+      subscriptionEndsAt: updatedUser?.subscriptionEndsAt || subscriptionEndsAt,
     });
 
     return NextResponse.json({ success: true });

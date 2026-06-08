@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { updateUser } from "@/lib/db";
+import { getSubscriptionEndDate } from "@/lib/auth";
 import { verifyCoinbaseWebhookSignature } from "@/lib/crypto-payments";
 import type { SubscriptionPlan } from "@/types";
 
@@ -85,6 +86,7 @@ export async function POST(req: NextRequest) {
       updateUser(event.userId, {
         subscription: event.plan,
         subscriptionStatus: "active",
+        subscriptionEndsAt: getSubscriptionEndDate(event.plan),
         cryptoChargeId: event.id,
       });
     }
